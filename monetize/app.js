@@ -9,9 +9,20 @@
   const show = (el, on) => { el.hidden = !on; };
   const qs = new URLSearchParams(location.search);
   const meta = (n) => { const m = document.querySelector('meta[name="' + n + '"]'); return m ? m.content : ""; };
-  const API = (qs.get("api") || meta("hosted-api")).replace(/\/+$/, "");
-  const GATEWAY = (qs.get("gw") || meta("hosted-gateway")).replace(/\/+$/, "");
+  // ?api= and ?gw= are for development. Manage tokens are sent to API, so a link
+  // must not be able to point it elsewhere: only this page's own origin is
+  // accepted, or any local port when the page itself is local.
+  const isLocal = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+  function override(name) {
+    let u;
+    try { u = new URL(qs.get(name)); } catch (_) { return null; }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return u.origin === location.origin || (isLocal(location.hostname) && isLocal(u.hostname)) ? u.origin : null;
+  }
+  const API = (override("api") || meta("hosted-api")).replace(/\/+$/, "");
+  const GATEWAY = (override("gw") || meta("hosted-gateway")).replace(/\/+$/, "");
   const nf = new Intl.NumberFormat();
+  const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } },
     set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
@@ -386,7 +397,7 @@
     $("pv").innerHTML = lines.join("\n");
     const base = mcpInfo ? toolPrice : p;
     [["e1", 100], ["e2", 1000], ["e3", 10000]].forEach(([id, n]) => {
-      $(id).textContent = sats(base * n);
+      $(id).textContent = base * n < 1e7 ? nf.format(base * n) : compact.format(base * n);
       $(id + "f").textContent = fiat(base * n);
     });
   }
@@ -546,8 +557,15 @@
     $("m-title").textContent = api.name || "Your paid endpoint";
     $("m-gw").textContent = api.gateway_url;
     const st = $("m-status");
-    st.className = "status status--" + api.status;
-    st.textContent = { active: "Live", paused: "Paused", disabled: "Disabled" }[api.status] || api.status;
+    const pending = !api.verified && api.status === "active";
+    st.className = "status status--" + (pending ? "pending" : api.status);
+    st.textContent = pending ? "Not live yet" : { active: "Live", paused: "Paused", disabled: "Disabled" }[api.status] || api.status;
+    show($("m-pending"), !api.verified && api.status !== "disabled");
+    $("p-title2").textContent = api.verified ? "Only paid calls reach your server" : "Last step: let only paid calls in";
+    $("p-sub2").textContent = api.verified
+      ? "The gateway adds a secret header to every request it forwards, and your server refuses requests without it. Keep that check in place: without it, anyone who finds your server's own URL can skip the paywall."
+      : "The gateway adds a secret header to every request it forwards. Make your server refuse requests without it, then check. That shows the server is yours, and stops anyone who finds its own URL from skipping the paywall.";
+    $("door-check").textContent = api.verified ? "Check my server" : "Check and go live";
     $("pause-btn").textContent = api.status === "paused" ? "Resume" : "Pause";
     $("pause-btn").disabled = api.status === "disabled";
     show($("m-disabled"), api.status === "disabled");
@@ -575,7 +593,7 @@
       : "Call your paid URL like a client would, pay the invoice, and watch the request reach your server.";
     $("t-prefix").textContent = new URL(api.gateway_url).pathname;
     $("t-prefix").title = api.gateway_url;
-    const live = api.status === "active";
+    const live = api.status === "active" && api.verified;
     $("t-go").disabled = !live;
     $("t-call").disabled = !live;
 
@@ -624,9 +642,8 @@
     if (!current || current.api.kind !== "mcp") return;
     $("pp-read").textContent = "Reading tools from your server…";
     try {
-      const r = await call("POST", "/api/check/upstream", { upstream_url: current.api.upstream_url });
-      liveTools = r.mcp ? r.mcp.tools : null;
-      $("pp-read").textContent = liveTools ? liveTools.length + " tools read from your server just now." : "Your server didn't answer as an MCP server.";
+      liveTools = (await call("POST", "/api/apis/" + current.id + "/tools", {}, current.token)).tools;
+      $("pp-read").textContent = liveTools.length + " tools read from your server just now.";
     } catch (ex) {
       liveTools = null;
       $("pp-read").textContent = "Couldn't read tools: " + ex.message;
@@ -643,9 +660,11 @@
     liveTools = null;
     resetTester();
     $("door").dataset.state = "";
-    $("door-result").textContent = "Check whether your server still answers requests that skip the gateway.";
+    $("door-result").textContent = api.verified
+      ? "Check whether your server still refuses requests that skip the gateway."
+      : "Added the check and deployed? We'll call your server without the secret, with a wrong one, and with yours.";
     render(api);
-    tab("overview");
+    tab(api.verified ? "overview" : "protect");
     loadLiveTools();
     show($("view-create"), false);
     show($("view-deleted"), false);
@@ -700,18 +719,29 @@
 
   $("door-check").addEventListener("click", async (e) => {
     if (!current) return;
-    const b = e.currentTarget, out = $("door-result"), box = $("door");
+    const b = e.currentTarget, out = $("door-result"), box = $("door"), { id, token, api } = current;
     b.disabled = true;
     box.dataset.state = "";
-    out.textContent = "Calling your server without the secret…";
+    out.textContent = "Calling your server with and without the secret…";
     try {
-      const r = await call("POST", "/api/apis/" + current.id + "/side-door", {}, current.token);
-      box.dataset.state = r.side_door;
+      const r = await call("POST", "/api/apis/" + id + "/verify", {}, token);
+      if (!current || current.id !== id) return; // another endpoint was opened meanwhile
+      box.dataset.state = r.result === "enforced" ? "closed" : "open";
       out.textContent = {
-        open: "Still open: your server answered a request that skipped the gateway.",
-        closed: "Closed ✓  Your server refused a request without the secret.",
-        unknown: "Couldn't tell: your server answered with something other than success or 401/403.",
-      }[r.side_door] || "";
+        enforced: "Closed ✓  Your server refuses requests without the secret and accepts ours.",
+        open: "Still open: your server answered a request that had no secret.",
+        any_value: "Almost: your server accepts any value in the header. Compare it with your secret.",
+        refuses_gateway: "Your server refused the right secret too. Check that it has the same value, with no extra spaces.",
+        unreachable: "We couldn't connect to your server, so this proves nothing yet. Is it up and reachable from the internet?",
+        unclear: "Couldn't tell: your server has to answer 401 or 403 without the secret, and normally with it.",
+      }[r.result] || "";
+      const wentLive = !api.verified && r.api.verified;
+      current.api = r.api;
+      if (wentLive) {
+        render(r.api);
+        flash("Your paid URL is live.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (ex) {
       out.textContent = ex.message;
     } finally {
@@ -930,7 +960,7 @@
       current.api = api;
       remember(current.id, current.token, api);
       render(api);
-      flash(okMsg);
+      flash(typeof okMsg === "function" ? okMsg() : okMsg);
     } catch (ex) {
       mError(ex.message);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -949,7 +979,7 @@
       if (toolsKey(tools) !== toolsKey(a.tools)) patch.tools = tools;
     }
     if (!Object.keys(patch).length) return flash("Nothing to save.");
-    await mutate($("price-save"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token), "Prices saved. They're live.");
+    await mutate($("price-save"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token), "Prices saved.");
   });
   $("e-price-mcp").addEventListener("input", () => setPlaceholders($("edit-tools"), parseInt($("e-price-mcp").value, 10)));
   $("edit-reload").addEventListener("click", async (e) => {
@@ -965,13 +995,15 @@
     if (f.lightning_address.value.trim() !== a.lightning_address) patch.lightning_address = f.lightning_address.value.trim();
     if (f.upstream_url.value.trim() !== a.upstream_url) patch.upstream_url = f.upstream_url.value.trim();
     if (!Object.keys(patch).length) return flash("Nothing to save.");
-    await mutate($("save-btn"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token), "Saved. Changes are live.");
+    await mutate($("save-btn"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token),
+      () => (current.api.verified ? "Saved. Changes are live." : "Saved. Your new server has to pass the check before the paid URL is live."));
+    if (patch.upstream_url && current && !current.api.verified) tab("protect");
   });
   $("pause-btn").addEventListener("click", async (e) => {
     if (!current) return;
     const pause = current.api.status !== "paused";
     await mutate(e.currentTarget, () => call("PATCH", "/api/apis/" + current.id, { paused: pause }, current.token),
-      pause ? "Paused. The paid URL now answers 503." : "Resumed. The paid URL is live again.");
+      pause ? "Paused. The paid URL now answers 503." : () => (current.api.verified ? "Resumed. The paid URL is live again." : "Resumed. It goes live once your server passes the check."));
   });
   let deleteArmed = false;
   $("delete-btn").addEventListener("click", async (e) => {

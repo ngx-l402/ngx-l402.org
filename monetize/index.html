@@ -225,9 +225,10 @@
     .side h3 { font-size: 14px; margin-bottom: 6px; color: var(--ink); }
     .side p { margin: 0 0 12px; } .side p:last-child { margin: 0; }
     .earn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .earn h3 { grid-column: 1 / -1; font-size: 14px; }
     .earn div { border: 1px solid var(--rule); border-radius: 10px; padding: 9px 10px; background: var(--card); }
     .earn span { display: block; color: var(--ink-3); font: 500 10.5px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .05em; }
-    .earn b { display: block; font-size: 15px; margin-top: 2px; }
+    .earn b { display: block; font-size: 15px; margin-top: 2px; white-space: nowrap; }
     .earn em { display: block; font-style: normal; color: var(--ink-3); font-size: 12px; min-height: 18px; }
 
     code.box, pre.box { display: block; font: 12.8px/1.55 'JetBrains Mono', monospace; background: var(--code-bg); color: var(--code-ink);
@@ -254,7 +255,8 @@
     .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
     .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); }
     .status--active { color: var(--ok); } .status--active::before { background: var(--ok); }
-    .status--paused { color: var(--warn); } .status--paused::before { background: #e8a317; }
+    .status--paused, .status--pending { color: var(--warn); }
+    .status--paused::before, .status--pending::before { background: #e8a317; }
     .status--disabled { color: var(--bad); } .status--disabled::before { background: var(--bad); }
     .urlbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
     .urlbar code { font: 14px 'JetBrains Mono', monospace; padding: 9px 12px; background: var(--bg-2); border-radius: 8px; overflow-wrap: anywhere; }
@@ -297,6 +299,9 @@
       .wizard, .dash, .grid2 { grid-template-columns: minmax(0, 1fr); }
       .preview, .apps { position: static; }
       .stepper small { display: none; }
+      .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+      .stepper button { flex-direction: column; gap: 5px; padding: 8px 4px; text-align: center; }
+      .stepper b { font-size: 13px; }
       .card { padding: 20px; }
       .row2 { grid-template-columns: 1fr; gap: 0; }
       .summary { grid-template-columns: 1fr; gap: 2px 0; }
@@ -306,6 +311,11 @@
       details.help ul { grid-template-columns: 1fr; }
       .nav .hide-sm { display: none; }
       .brand em { display: none; }
+    }
+    @media (max-width: 560px) {
+      .topbar__inner { gap: 8px; }
+      .nav { flex-wrap: nowrap; }
+      .nav .hide-xs { display: none; }
     }
   </style>
 </head>
@@ -326,7 +336,7 @@
         <a href="/" class="hide-sm">Home</a>
         <a href="/monetize/" class="is-active">Monetize</a>
         <a href="/docs/" class="hide-sm">Docs</a>
-        <a href="https://github.com/ngx-l402/ngx-l402" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/ngx-l402/ngx-l402" class="hide-xs" target="_blank" rel="noopener noreferrer">GitHub</a>
         <button id="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
       </nav>
     </div>
@@ -339,7 +349,7 @@
         <div class="eyebrow"><span class="pill">Free during the beta</span> Hosted gateway</div>
         <h1>Charge for your MCP server or API, per call</h1>
         <p>Point us at your server, price each tool, and get a paid URL. We run the paywall; every payment goes
-          straight to your wallet. No code changes, nothing to install, and you can take the config with you anytime.</p>
+          straight to your wallet. Your server needs one small header check, and you can take the config with you anytime.</p>
       </div>
 
       <div class="wizard">
@@ -347,7 +357,7 @@
           <li><button type="button" data-go="1"><span class="dot">1</span><span><b>Server</b><small>URL and detection</small></span></button></li>
           <li><button type="button" data-go="2"><span class="dot">2</span><span><b>Prices</b><small id="st2-sub">Per tool or per call</small></span></button></li>
           <li><button type="button" data-go="3"><span class="dot">3</span><span><b>Get paid</b><small>Your Lightning address</small></span></button></li>
-          <li><button type="button" data-go="4"><span class="dot">4</span><span><b>Go live</b><small>Review and create</small></span></button></li>
+          <li><button type="button" data-go="4"><span class="dot">4</span><span><b>Review</b><small>Create your paid URL</small></span></button></li>
           <li class="free"><b>Free during the beta.</b> We take no cut: every sat goes to you.</li>
         </ol>
 
@@ -360,7 +370,7 @@
             <p class="sub">The public URL clients call today. We check it can be reached and whether it's an MCP server.</p>
             <label class="label" for="f-url">Server URL</label>
             <div class="row">
-              <input class="grow mono" type="url" id="f-url" required placeholder="https://example.com/mcp  or  https://api.example.com/v1/"
+              <input class="grow mono" type="url" id="f-url" required placeholder="https://example.com/mcp"
                 autocomplete="off" spellcheck="false" />
               <button class="btn btn--ghost" type="button" id="f-url-check">Check</button>
             </div>
@@ -427,7 +437,7 @@
 
           <!-- step 4 -->
           <div data-step="4" hidden>
-            <h2>Review and go live</h2>
+            <h2>Review</h2>
             <p class="sub">Free during the beta. You get a private manage link instead of an account.</p>
             <dl class="summary">
               <dt>Server</dt><dd class="mono" id="r-up"></dd>
@@ -435,6 +445,9 @@
               <dt>Prices</dt><dd id="r-price"></dd>
               <dt>Paid to</dt><dd class="mono" id="r-ln"></dd>
             </dl>
+            <div class="note"><svg width="16" height="16"><use href="#i-info" /></svg>
+              <span>One step follows: add a header check to your server, so only paid calls get in. We give you the code,
+                and your URL goes live as soon as the check works.</span></div>
             <label class="check">
               <input type="checkbox" id="f-terms" required />
               <span>I run this server or am allowed to charge for it. This is a free beta with no uptime guarantee,
@@ -459,7 +472,8 @@
             <div class="term__bar"><i></i><i></i><i></i><span>What clients will see</span></div>
             <pre id="pv"></pre>
           </div>
-          <div class="earn" aria-label="Earnings at this price">
+          <div class="earn" role="group" aria-labelledby="earn-h">
+            <h3 id="earn-h">What you earn at this price, in sats</h3>
             <div><span>100 calls</span><b id="e1"></b><em id="e1f"></em></div>
             <div><span>1,000 calls</span><b id="e2"></b><em id="e2f"></em></div>
             <div><span>10,000 calls</span><b id="e3"></b><em id="e3f"></em></div>
@@ -513,6 +527,8 @@
             </div>
           </div>
           <div id="m-disabled" class="alert alert--error" hidden></div>
+          <div id="m-pending" class="alert alert--warn" hidden><strong>Your paid URL isn't live yet.</strong>
+            Add the header check from “Protect your server”, then press “Check and go live”. Until then it answers 503 and charges nobody.</div>
 
           <div class="tabs" role="tablist">
             <button role="tab" type="button" data-tab="overview" aria-selected="true">Overview</button>
@@ -626,9 +642,8 @@
           <!-- protect -->
           <div data-panel="protect" hidden>
             <div class="card">
-              <h2>Close the side door</h2>
-              <p class="sub">Your server's own URL still works for free, so anyone who finds it can skip the paywall. The gateway
-                adds a secret header to every request it forwards. Make your server refuse requests without it.</p>
+              <h2 id="p-title2"></h2>
+              <p class="sub" id="p-sub2"></p>
               <label class="label">Your gateway secret</label>
               <div class="copyrow">
                 <code class="box" id="secret"></code>
@@ -644,7 +659,7 @@
                 <pre class="box" id="snippet"></pre>
               </div>
               <div class="door" id="door" data-state="">
-                <span id="door-result">Check whether your server still answers requests that skip the gateway.</span>
+                <span id="door-result" role="status"></span>
                 <button class="btn btn--ghost btn--sm" type="button" id="door-check">Check my server</button>
               </div>
             </div>
