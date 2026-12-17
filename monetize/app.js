@@ -67,7 +67,7 @@
     if (res.status === 204) return null;
     const ct = res.headers.get("content-type") || "";
     const data = ct.includes("application/json") ? await res.json().catch(() => ({})) : await res.text();
-    if (!res.ok) throw new Error((data && data.error) || "Request failed (" + res.status + ").");
+    if (!res.ok) throw Object.assign(new Error((data && data.error) || "Request failed (" + res.status + ")."), { status: res.status });
     return data;
   }
   let limits = { min_price_sats: 1, max_price_sats: 100000 };
@@ -194,6 +194,7 @@
   const HINT_URL = hUrl.textContent, HINT_LN = hLn.textContent;
   const check = { url: { state: "", seq: 0, value: "" }, ln: { state: "", seq: 0, value: "", info: null } };
   let mcpInfo = null;
+  let pricedUrl = ""; // the server whose tools are in the price list
   let step = 1;
 
   const defaultPrice = () => parseInt((mcpInfo ? fPriceMcp : fPrice).value, 10);
@@ -231,7 +232,7 @@
     show(ul, true);
   }
 
-  function setKind(info) {
+  function setKind(info, url) {
     mcpInfo = info;
     show($("p-mcp"), !!info);
     show($("p-http"), !info);
@@ -242,7 +243,11 @@
     $("st2-sub").textContent = info ? "Per tool" : "Per request";
     if (info) {
       if (!fPriceMcp.value) fPriceMcp.value = fPrice.value || 10;
-      toolRows($("mcp-tools"), info.tools, {}, defaultPrice());
+      // Checking the same server again keeps the prices already entered.
+      const prices = {};
+      if (url === pricedUrl) readTools($("mcp-tools")).forEach((t) => (prices[t.name] = t.price_sats));
+      pricedUrl = url;
+      toolRows($("mcp-tools"), info.tools, prices, defaultPrice());
       if (!fName.value.trim() && info.server_name) fName.value = info.server_name;
     }
     preview();
@@ -260,7 +265,7 @@
       const r = await call("POST", "/api/check/upstream", { upstream_url: v });
       if (seq !== check.url.seq) return;
       check.url = { state: "ok", seq, value: v, normalized: r.upstream_url };
-      setKind(r.kind === "mcp" && r.mcp ? r.mcp : null);
+      setKind(r.kind === "mcp" && r.mcp ? r.mcp : null, r.upstream_url);
       hint(hUrl, "", "");
       renderChecks(r);
       mark(fUrl, "ok");
@@ -458,7 +463,6 @@
   });
   $("back-btn").addEventListener("click", () => go(Math.max(1, step - 1)));
   document.querySelectorAll(".stepper [data-go]").forEach((b) => b.addEventListener("click", () => go(+b.dataset.go)));
-  fUrl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("next-btn").click(); } });
 
   function review() {
     $("r-up").textContent = check.url.normalized || fUrl.value.trim();
@@ -477,6 +481,8 @@
   function setProgress(id, state) { $(id).dataset.state = state; }
   $("create-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    // Enter in a field submits the form: before the last step it means Continue.
+    if (step < 4) return $("next-btn").click();
     const err = $("create-error");
     show(err, false);
     const problem = stepProblem(1) || stepProblem(2) || stepProblem(3) || (!fTerms.checked && "Please accept the beta terms.");
@@ -677,8 +683,10 @@
   const SNIPPETS = {
     express: (s) =>
       "// .env: L402_GATEWAY_SECRET=" + s + "\n" +
+      "const gatewaySecret = process.env.L402_GATEWAY_SECRET;\n" +
+      "if (!gatewaySecret) throw new Error(\"L402_GATEWAY_SECRET is not set\");\n\n" +
       "app.use((req, res, next) => {\n" +
-      "  if (req.get(\"x-l402-gateway-secret\") !== process.env.L402_GATEWAY_SECRET) {\n" +
+      "  if (req.get(\"x-l402-gateway-secret\") !== gatewaySecret) {\n" +
       "    return res.status(403).json({ error: \"Use the paid URL\" });\n" +
       "  }\n" +
       "  next();\n" +
@@ -686,15 +694,21 @@
     fastapi: (s) =>
       "# env: L402_GATEWAY_SECRET=" + s + "\n" +
       "import os\nfrom fastapi import Request\nfrom fastapi.responses import JSONResponse\n\n" +
+      "GATEWAY_SECRET = os.environ.get(\"L402_GATEWAY_SECRET\")\n" +
+      "if not GATEWAY_SECRET:\n" +
+      "    raise RuntimeError(\"L402_GATEWAY_SECRET is not set\")\n\n" +
       "@app.middleware(\"http\")\n" +
       "async def require_paywall(request: Request, call_next):\n" +
-      "    if request.headers.get(\"x-l402-gateway-secret\") != os.environ[\"L402_GATEWAY_SECRET\"]:\n" +
+      "    if request.headers.get(\"x-l402-gateway-secret\") != GATEWAY_SECRET:\n" +
       "        return JSONResponse({\"error\": \"Use the paid URL\"}, status_code=403)\n" +
       "    return await call_next(request)",
     go: (s) =>
       "// env: L402_GATEWAY_SECRET=" + s + "\n" +
       "func requirePaywall(next http.Handler) http.Handler {\n" +
       "\tsecret := os.Getenv(\"L402_GATEWAY_SECRET\")\n" +
+      "\tif secret == \"\" {\n" +
+      "\t\tlog.Fatal(\"L402_GATEWAY_SECRET is not set\")\n" +
+      "\t}\n" +
       "\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n" +
       "\t\tif r.Header.Get(\"X-L402-Gateway-Secret\") != secret {\n" +
       "\t\t\thttp.Error(w, \"Use the paid URL\", http.StatusForbidden)\n" +
@@ -1062,15 +1076,29 @@
     nav();
     onPrice();
   }
+  let bootSeq = 0;
   async function boot() {
+    const seq = ++bootSeq;
     const h = parseHash();
-    if (!h) return showCreate();
-    if (current && current.id === h.id) return;
+    if (!h) { show($("create-error"), false); return showCreate(); }
+    if (current && current.id === h.id && !$("view-manage").hidden) return;
+    const open = async (token) => {
+      const api = await call("GET", "/api/apis/" + h.id, undefined, token);
+      if (seq === bootSeq) openManage(h.id, token, api, false);
+    };
     try {
-      const api = await call("GET", "/api/apis/" + h.id, undefined, h.token);
-      openManage(h.id, h.token, api, false);
+      const own = saved().find((x) => x.id === h.id);
+      try {
+        await open(h.token);
+      } catch (ex) {
+        // Anyone can make a link with this id and a wrong token. It must not
+        // cost the owner the right one, so fall back to what's saved here.
+        if (ex.status !== 401 || !own || own.token === h.token) throw ex;
+        await open(own.token);
+      }
     } catch (ex) {
-      if (/manage token|No API/.test(ex.message)) forget(h.id);
+      if (seq !== bootSeq) return;
+      if (ex.status === 404) forget(h.id);
       showCreate();
       $("create-error").textContent = "That manage link didn't work: " + ex.message;
       show($("create-error"), true);
