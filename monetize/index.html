@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <title>Charge for your MCP server or API, per call · ngx-l402</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="description"
+    content="Put a Lightning paywall in front of any MCP server or HTTP API in a few minutes. Price each tool, get a paid URL. Non-custodial: payments go straight to your wallet. Free during the beta." />
+  <!-- Base URL of the ngx-l402-hosted backend. -->
+  <meta name="hosted-api" content="https://api.ngx-l402.org" />
+  <!-- Public base URL of the gateway, used in the preview before signup. -->
+  <meta name="hosted-gateway" content="https://gw.ngx-l402.org" />
+  <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#14150e" media="(prefers-color-scheme: dark)" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("theme");
+        if (t !== "light" && t !== "dark")
+          t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="canonical" href="https://ngx-l402.org/monetize/" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <style>
+    :root {
+      --bg: #fbfaf7; --bg-2: #f4f2ed; --bg-3: #efece4; --card: #ffffff;
+      --ink: #16170f; --ink-2: #3a3a30; --ink-3: #64645a; --ink-4: #9a9a8a;
+      --rule: #e4e0d6; --rule-2: #d9d5c8;
+      --accent: #2d5bff; --accent-ink: #1a3fd1; --accent-tint: rgba(45, 91, 255, 0.08);
+      --ok: #2f7a34; --ok-tint: #e7f2e4; --warn: #7a5300; --warn-tint: #fbf1dc; --bad: #b3361f; --bad-tint: #fbe6e1;
+      --code-bg: #11130b; --code-ink: #e6e4d6; --code-mute: #8a8a74; --code-key: #ffd479;
+      --code-str: #b6d77a; --code-warn: #ff8a4c; --code-ok: #9fd97a;
+      --pad-x: 40px;
+      --shadow: 0 1px 0 rgba(20, 20, 10, .04), 0 14px 34px -20px rgba(20, 20, 10, .28);
+    }
+    :root[data-theme="dark"] {
+      --bg: #17180f; --bg-2: #212217; --bg-3: #2a2b1f; --card: #1d1e14;
+      --ink: #eceadd; --ink-2: #c8c5b6; --ink-3: #a3a091; --ink-4: #75735f;
+      --rule: #303124; --rule-2: #3f402e;
+      --accent: #7f97ff; --accent-ink: #a6bbff; --accent-tint: rgba(127, 151, 255, 0.14);
+      --ok: #7fd18a; --ok-tint: rgba(111, 206, 122, .12); --warn: #f0c46a; --warn-tint: rgba(232, 163, 23, .13);
+      --bad: #ff8c75; --bad-tint: rgba(255, 122, 98, .12);
+      --shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 14px 34px -20px rgba(0, 0, 0, .6);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--bg); color: var(--ink); font-family: 'Inter', -apple-system, system-ui, sans-serif;
+      font-size: 15.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    a.link { color: var(--accent); }
+    a.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-feature-settings: 'zero'; }
+    h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -0.018em; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    [hidden] { display: none !important; }
+    button { font: inherit; color: inherit; }
+
+    /* ---------- topbar ---------- */
+    .topbar { position: sticky; top: 0; z-index: 50; border-bottom: 1px solid var(--rule);
+      background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(180%) blur(12px); }
+    .topbar__inner { max-width: 1320px; margin: 0 auto; padding: 10px var(--pad-x);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: inline-flex; align-items: center; gap: 2px; }
+    .brand img { height: 36px; width: auto; display: block; }
+    .brand span { font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 600; white-space: nowrap; }
+    .brand em { font-style: normal; margin-left: 10px; font: 500 11px 'JetBrains Mono', monospace; text-transform: uppercase;
+      letter-spacing: .08em; color: var(--accent); background: var(--accent-tint); padding: 3px 8px; border-radius: 999px; }
+    .nav { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; flex-wrap: wrap; }
+    .nav a, .nav button { padding: 8px 10px; border-radius: 7px; color: var(--ink-2); background: transparent; border: 0; cursor: pointer; }
+    .nav a:hover, .nav button:hover { color: var(--ink); background: var(--bg-2); }
+    .nav a.is-active { color: var(--accent); background: var(--accent-tint); }
+
+    main { max-width: 1320px; margin: 0 auto; padding: 36px var(--pad-x) 96px; }
+    .eyebrow { display: inline-flex; gap: 8px; align-items: center; font: 500 12px 'JetBrains Mono', monospace;
+      text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+    .pill { color: var(--ok); background: var(--ok-tint); padding: 3px 9px; border-radius: 999px; }
+    .hero { margin-bottom: 30px; max-width: 820px; }
+    .hero h1 { font-size: clamp(30px, 4vw, 42px); line-height: 1.08; letter-spacing: -0.03em; margin: 10px 0 10px; }
+    .hero p { margin: 0; font-size: 17px; color: var(--ink-2); max-width: 64ch; }
+
+    /* ---------- wizard layout ---------- */
+    .wizard { display: grid; grid-template-columns: 220px minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+    .stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 88px; }
+    .stepper button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; border-radius: 10px;
+      border: 0; background: transparent; text-align: left; cursor: pointer; }
+    .stepper button:disabled { cursor: default; }
+    .stepper button:not(:disabled):hover { background: var(--bg-2); }
+    .stepper .dot { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+      font: 600 13px 'JetBrains Mono', monospace; background: var(--bg-2); color: var(--ink-3); }
+    .stepper b { display: block; font-size: 14.5px; font-weight: 600; }
+    .stepper small { display: block; font-size: 12.5px; color: var(--ink-3); }
+    .stepper [aria-current="step"] { background: var(--accent-tint); }
+    .stepper [aria-current="step"] .dot { background: var(--accent); color: #fff; }
+    .stepper .is-done .dot { background: var(--ok-tint); color: var(--ok); }
+    .stepper .free { margin-top: 18px; padding: 12px; border: 1px dashed var(--rule-2); border-radius: 10px; font-size: 13px; color: var(--ink-3); }
+    .stepper .free b { color: var(--ink); font-size: 13.5px; }
+
+    .card { background: var(--card); border: 1px solid var(--rule-2); border-radius: 14px; padding: 28px; box-shadow: var(--shadow); }
+    .card + .card { margin-top: 18px; }
+    .card h2 { font-size: 21px; margin-bottom: 4px; }
+    .card .sub { color: var(--ink-3); font-size: 14.5px; margin: 0 0 22px; }
+    .card h3 { font-size: 16px; margin-bottom: 4px; }
+
+    /* ---------- form ---------- */
+    .field { display: block; margin-bottom: 20px; }
+    .label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 550; margin-bottom: 7px; }
+    .label .opt { color: var(--ink-3); font-weight: 400; }
+    .hint { display: flex; gap: 7px; align-items: flex-start; color: var(--ink-3); font-size: 13.5px; margin-top: 8px; min-height: 20px; }
+    .hint[data-state="ok"] { color: var(--ok); }
+    .hint[data-state="bad"] { color: var(--bad); }
+    .hint[data-state="busy"]::before, [data-state="busy"] > .ic::before {
+      content: ""; width: 11px; height: 11px; margin-top: 3px; flex: none; border-radius: 50%;
+      border: 2px solid var(--rule-2); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    input[type=text], input[type=url], input[type=number], textarea, select {
+      width: 100%; padding: 11px 12px; font: inherit; font-size: 15px; color: var(--ink);
+      background: var(--card); border: 1px solid var(--rule-2); border-radius: 9px; transition: border-color .12s, box-shadow .12s; }
+    :root[data-theme="dark"] :is(input[type=text], input[type=url], input[type=number], textarea, select) { background: var(--bg-2); }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+    input.is-bad { border-color: var(--bad); }
+    input.is-ok { border-color: color-mix(in srgb, var(--ok) 55%, var(--rule-2)); }
+    input:disabled { opacity: .5; }
+    textarea { font: 13px/1.5 'JetBrains Mono', monospace; min-height: 70px; resize: vertical; }
+    .row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+    .row > .grow { flex: 1 1 260px; min-width: 0; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .suffix { display: flex; }
+    .suffix input { border-radius: 9px 0 0 9px; }
+    .suffix span { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--rule-2); border-left: 0;
+      border-radius: 0 9px 9px 0; background: var(--bg-2); color: var(--ink-3); font-size: 14px; white-space: nowrap; }
+    .chips { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip { border: 1px solid var(--rule-2); background: var(--card); color: var(--ink-2); border-radius: 999px;
+      padding: 6px 11px; min-height: 32px; font: 500 12.5px 'JetBrains Mono', monospace; cursor: pointer; }
+    .chip:hover { border-color: var(--ink-3); color: var(--ink); }
+    .chip.is-on, .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink-2); margin: 6px 0 20px; }
+    .check input { margin-top: 4px; width: 16px; height: 16px; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 17px; min-height: 44px;
+      border-radius: 9px; font-size: 14.5px; font-weight: 550; line-height: 1; cursor: pointer; border: 0; white-space: nowrap;
+      transition: transform .08s, background .12s, border-color .12s; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .btn--primary { background: var(--accent); color: #fff; }
+    .btn--primary:hover { background: var(--accent-ink); }
+    :root[data-theme="dark"] .btn--primary { color: #0d1030; }
+    .btn--dark { background: var(--ink); color: var(--bg); }
+    .btn--ghost { background: var(--card); color: var(--ink); border: 1px solid var(--rule-2); }
+    .btn--ghost:hover { border-color: var(--ink-3); }
+    .btn--danger { background: transparent; color: var(--bad); border: 1px solid currentColor; }
+    .btn--sm { padding: 7px 11px; min-height: 34px; font-size: 13px; }
+    .nav-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--rule); }
+
+    .alert { border-radius: 10px; padding: 12px 14px; font-size: 14px; margin-bottom: 18px; border: 1px solid; }
+    .alert--error { background: var(--bad-tint); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+    .alert--warn { background: var(--warn-tint); color: var(--ink); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+    .alert--ok { background: var(--ok-tint); color: var(--ink); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+    .note { display: flex; gap: 10px; align-items: flex-start; background: var(--ok-tint); color: var(--ink-2);
+      border-radius: 10px; padding: 11px 13px; font-size: 13.5px; margin-bottom: 16px; }
+    .note svg { flex: none; margin-top: 2px; color: var(--ok); }
+
+    /* detection result */
+    .checks { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; gap: 9px; font-size: 14.5px; }
+    .checks li { display: flex; gap: 10px; align-items: flex-start; }
+    .checks .ic { width: 18px; flex: none; display: inline-flex; justify-content: center; margin-top: 1px; color: var(--ok); }
+    .checks span { color: var(--ink-3); }
+    .checks b { font-weight: 600; color: var(--ink); }
+    .kind { display: inline-flex; gap: 6px; align-items: center; font: 500 11.5px 'JetBrains Mono', monospace; text-transform: uppercase;
+      letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: var(--accent-tint); color: var(--accent); }
+
+    /* tools */
+    .tools { border: 1px solid var(--rule-2); border-radius: 12px; overflow: hidden; }
+    .tool { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between; padding: 13px 15px; }
+    .tool + .tool { border-top: 1px solid var(--rule); }
+    .tool__info { flex: 1 1 240px; min-width: 0; }
+    .tool__name { font: 600 14px 'JetBrains Mono', monospace; overflow-wrap: anywhere; }
+    .tool__desc { color: var(--ink-3); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .tool__price { display: flex; gap: 8px; align-items: center; }
+    .tool__price input { width: 96px; padding: 8px 10px; font-size: 14px; }
+    .tool__price .unit { color: var(--ink-3); font-size: 13px; }
+    .tool__fixed { color: var(--ink-3); font-size: 13px; }
+    .tool.is-free .tool__price input { opacity: .4; }
+    .default-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 14px 15px; background: var(--bg-2); border-top: 1px solid var(--rule); }
+    .default-row label { font-size: 14px; font-weight: 550; }
+    .default-row p { margin: 0; flex-basis: 100%; color: var(--ink-3); font-size: 12.5px; }
+
+    .summary { margin: 0 0 22px; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 11px 18px; font-size: 14.5px; }
+    .summary dt { color: var(--ink-3); }
+    .summary dd { margin: 0; overflow-wrap: anywhere; }
+    .progress { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; font-size: 14px; }
+    .progress li { display: flex; gap: 10px; color: var(--ink-3); }
+    .progress .ic { width: 16px; display: inline-flex; justify-content: center; flex: none; }
+    .progress [data-state="ok"] { color: var(--ink); }
+    .progress [data-state="ok"] .ic::before { content: "✓"; color: var(--ok); font-weight: 700; }
+
+    details.help { margin-top: 10px; font-size: 13.5px; }
+    details.help summary { cursor: pointer; color: var(--accent); width: fit-content; }
+    details.help ul { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    details.help li a { display: block; border: 1px solid var(--rule); border-radius: 9px; padding: 9px 11px; }
+    details.help li a:hover { border-color: var(--ink-3); }
+    details.help li b { display: block; font-weight: 600; }
+    details.help li span { color: var(--ink-3); font-size: 12.5px; }
+
+    /* ---------- preview ---------- */
+    .preview { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 14px; }
+    .term { background: var(--code-bg); color: var(--code-ink); border-radius: 14px; padding: 16px 18px 18px;
+      font: 12.5px/1.65 'JetBrains Mono', monospace; overflow-wrap: anywhere; box-shadow: var(--shadow); }
+    :root[data-theme="dark"] .term { border: 1px solid var(--rule-2); }
+    .term__bar { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; }
+    .term__bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a3b30; display: block; }
+    .term__bar span { margin-left: 8px; color: var(--code-mute); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+    .term pre { margin: 0; white-space: pre-wrap; font: inherit; }
+    .term .c { color: var(--code-mute); } .term .w { color: var(--code-warn); } .term .o { color: var(--code-ok); }
+    .term .k { color: var(--code-key); } .term .s { color: var(--code-str); }
+    .side { border: 1px solid var(--rule); border-radius: 14px; padding: 16px; background: var(--card); font-size: 13.5px; color: var(--ink-2); }
+    .side h3 { font-size: 14px; margin-bottom: 6px; color: var(--ink); }
+    .side p { margin: 0 0 12px; } .side p:last-child { margin: 0; }
+    .earn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .earn h3 { grid-column: 1 / -1; font-size: 14px; }
+    .earn div { border: 1px solid var(--rule); border-radius: 10px; padding: 9px 10px; background: var(--card); }
+    .earn span { display: block; color: var(--ink-3); font: 500 10.5px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .05em; }
+    .earn b { display: block; font-size: 15px; margin-top: 2px; white-space: nowrap; }
+    .earn em { display: block; font-style: normal; color: var(--ink-3); font-size: 12px; min-height: 18px; }
+
+    code.box, pre.box { display: block; font: 12.8px/1.55 'JetBrains Mono', monospace; background: var(--code-bg); color: var(--code-ink);
+      border-radius: 9px; padding: 11px 13px; margin: 0; overflow-x: auto; }
+    pre.box { white-space: pre; }
+    code.box { white-space: nowrap; }
+    .copyrow { display: flex; gap: 8px; align-items: stretch; }
+    .copyrow code { flex: 1; min-width: 0; }
+
+    /* ---------- manage ---------- */
+    .dash { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
+    .apps { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 88px; }
+    .apps h2 { font: 500 12px 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); padding: 0 10px 8px; }
+    .apps a { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 10px; border-radius: 9px; font-size: 14.5px; }
+    .apps a:hover { background: var(--bg-2); }
+    .apps a[aria-current="page"] { background: var(--accent-tint); font-weight: 600; }
+    .apps a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .apps .tag { font: 500 10.5px 'JetBrains Mono', monospace; text-transform: uppercase; color: var(--ink-3); background: var(--bg-2);
+      padding: 2px 7px; border-radius: 999px; flex: none; }
+    .apps .new { margin-top: 8px; justify-content: center; border: 1px dashed var(--rule-2); color: var(--ink-2); }
+    .apps p { font-size: 12px; color: var(--ink-3); padding: 6px 10px 0; margin: 0; }
+    .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .head h1 { font-size: 30px; letter-spacing: -0.025em; margin-top: 6px; }
+    .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+    .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); }
+    .status--active { color: var(--ok); } .status--active::before { background: var(--ok); }
+    .status--paused, .status--pending { color: var(--warn); }
+    .status--paused::before, .status--pending::before { background: #e8a317; }
+    .status--disabled { color: var(--bad); } .status--disabled::before { background: var(--bad); }
+    .urlbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .urlbar code { font: 14px 'JetBrains Mono', monospace; padding: 9px 12px; background: var(--bg-2); border-radius: 8px; overflow-wrap: anywhere; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin: 4px 0 22px; overflow-x: auto; }
+    .tabs button { padding: 11px 14px; border: 0; background: transparent; font-size: 14.5px; color: var(--ink-3); cursor: pointer;
+      border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+    .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .seg { display: inline-flex; gap: 4px; padding: 3px; background: var(--bg-2); border-radius: 9px; margin-bottom: 10px; flex-wrap: wrap; }
+    .seg button { border: 0; background: transparent; padding: 6px 11px; border-radius: 7px; font: 500 12.5px 'JetBrains Mono', monospace; color: var(--ink-3); cursor: pointer; }
+    .seg button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .invoice { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 18px; margin-top: 18px; align-items: start;
+      padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--bg-2); }
+    .qr { background: #fff; border-radius: 10px; padding: 8px; width: 172px; height: 172px; display: grid; place-items: center; }
+    .qr svg { width: 100%; height: 100%; display: block; }
+    .invoice__amt { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+    .invoice__amt small { font-size: 14px; color: var(--ink-3); font-weight: 400; margin-left: 6px; }
+    .invoice__to { color: var(--ink-3); font-size: 13.5px; margin: 2px 0 14px; }
+    .tip { color: var(--ink-3); font-size: 13px; margin: 10px 0 0; }
+    .result { margin-top: 16px; }
+    .result pre.box { max-height: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .door { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px;
+      border-radius: 10px; font-size: 14px; margin-top: 14px; background: var(--bg-2); }
+    .door[data-state="open"] { background: var(--warn-tint); }
+    .door[data-state="closed"] { background: var(--ok-tint); }
+    .danger { border-color: color-mix(in srgb, var(--bad) 30%, var(--rule-2)); }
+
+    footer { border-top: 1px solid var(--rule); color: var(--ink-3); font-size: 13px; }
+    footer div { max-width: 1320px; margin: 0 auto; padding: 24px var(--pad-x); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    @media (max-width: 1180px) {
+      .wizard { grid-template-columns: minmax(0, 1fr) 340px; }
+      .stepper { grid-column: 1 / -1; position: static; flex-direction: row; overflow-x: auto; }
+      .stepper li { flex: 1 0 auto; }
+      .stepper .free { display: none; }
+    }
+    @media (max-width: 900px) {
+      :root { --pad-x: 18px; }
+      main { padding-top: 24px; }
+      .wizard, .dash, .grid2 { grid-template-columns: minmax(0, 1fr); }
+      .preview, .apps { position: static; }
+      .stepper small { display: none; }
+      .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
+      .stepper button { flex-direction: column; gap: 5px; padding: 8px 4px; text-align: center; }
+      .stepper b { font-size: 13px; }
+      .card { padding: 20px; }
+      .row2 { grid-template-columns: 1fr; gap: 0; }
+      .summary { grid-template-columns: 1fr; gap: 2px 0; }
+      .summary dd { margin-bottom: 10px; }
+      .invoice { grid-template-columns: 1fr; }
+      .qr { margin: 0 auto; }
+      details.help ul { grid-template-columns: 1fr; }
+      .nav .hide-sm { display: none; }
+      .brand em { display: none; }
+    }
+    @media (max-width: 560px) {
+      .topbar__inner { gap: 8px; }
+      .nav { flex-wrap: nowrap; }
+      .nav .hide-xs { display: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></g></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="/" aria-label="ngx-l402 home">
+        <img src="/logo.png" alt="" width="54" height="36" />
+        <span>ngx-l402</span><em>Hosted · beta</em>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="/" class="hide-sm">Home</a>
+        <a href="/monetize/" class="is-active">Monetize</a>
+        <a href="/docs/" class="hide-sm">Docs</a>
+        <a href="https://github.com/ngx-l402/ngx-l402" class="hide-xs" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================================================ CREATE -->
+    <section id="view-create" hidden>
+      <div class="hero">
+        <div class="eyebrow"><span class="pill">Free during the beta</span> Hosted gateway</div>
+        <h1>Charge for your MCP server or API, per call</h1>
+        <p>Point us at your server, price each tool, and get a paid URL. We run the paywall; every payment goes
+          straight to your wallet. Your server needs one small header check, and you can take the config with you anytime.</p>
+      </div>
+
+      <div class="wizard">
+        <ol class="stepper" aria-label="Steps">
+          <li><button type="button" data-go="1"><span class="dot">1</span><span><b>Server</b><small>URL and detection</small></span></button></li>
+          <li><button type="button" data-go="2"><span class="dot">2</span><span><b>Prices</b><small id="st2-sub">Per tool or per call</small></span></button></li>
+          <li><button type="button" data-go="3"><span class="dot">3</span><span><b>Get paid</b><small>Your Lightning address</small></span></button></li>
+          <li><button type="button" data-go="4"><span class="dot">4</span><span><b>Review</b><small>Create your paid URL</small></span></button></li>
+          <li class="free"><b>Free during the beta.</b> We take no cut: every sat goes to you.</li>
+        </ol>
+
+        <form id="create-form" class="card" novalidate>
+          <div id="create-error" class="alert alert--error" role="alert" hidden></div>
+
+          <!-- step 1 -->
+          <div data-step="1">
+            <h2>Your server</h2>
+            <p class="sub">The public URL clients call today. We check it can be reached and whether it's an MCP server.</p>
+            <label class="label" for="f-url">Server URL</label>
+            <div class="row">
+              <input class="grow mono" type="url" id="f-url" required placeholder="https://example.com/mcp"
+                autocomplete="off" spellcheck="false" />
+              <button class="btn btn--ghost" type="button" id="f-url-check">Check</button>
+            </div>
+            <div class="hint" id="h-url">An MCP server: we read its tools so you can price each one. An API: every request under the URL is paid.</div>
+            <ul class="checks" id="checks" hidden></ul>
+            <label class="field" style="margin:18px 0 0">
+              <span class="label">Name <span class="opt">shown to people who pay</span></span>
+              <input type="text" id="f-name" maxlength="60" placeholder="Weather API" />
+            </label>
+          </div>
+
+          <!-- step 2 -->
+          <div data-step="2" hidden>
+            <h2 id="p-title">Set your price</h2>
+            <p class="sub" id="p-sub">What a client pays for each request.</p>
+
+            <div id="p-mcp" hidden>
+              <div class="note"><svg width="16" height="16"><use href="#i-info" /></svg>
+                <span>Always free, so agents can see what you sell: connecting, <span class="mono">tools/list</span> and
+                  <span class="mono">ping</span>. A payment for one tool can't be used on another.</span></div>
+              <div class="tools">
+                <div id="mcp-tools"></div>
+                <div class="default-row">
+                  <label for="f-price-mcp">Every other tool</label>
+                  <div class="suffix"><input type="number" id="f-price-mcp" min="1" step="1" inputmode="numeric" style="width:110px" /><span>sats</span></div>
+                  <p>Tools without their own price, including tools you add later. Nothing is free by accident.</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="p-http">
+              <label class="label" for="f-price"><span>Price per request</span><span class="opt" id="price-fiat"></span></label>
+              <div class="row" style="align-items:center">
+                <div class="suffix"><input type="number" id="f-price" min="1" step="1" value="10" inputmode="numeric" style="width:130px" /><span>sats</span></div>
+                <span class="chips" role="group" aria-label="Quick prices">
+                  <button type="button" class="chip" data-price="1">1</button>
+                  <button type="button" class="chip" data-price="10">10</button>
+                  <button type="button" class="chip" data-price="100">100</button>
+                  <button type="button" class="chip" data-price="1000">1,000</button>
+                </span>
+              </div>
+              <p class="tip">Each payment unlocks one request.</p>
+            </div>
+            <div class="hint" id="h-price"></div>
+          </div>
+
+          <!-- step 3 -->
+          <div data-step="3" hidden>
+            <h2>Get paid</h2>
+            <p class="sub">Every invoice is created by your own wallet, so payments never pass through us.</p>
+            <label class="label" for="f-ln">Lightning address</label>
+            <input class="mono" type="text" id="f-ln" required placeholder="you@getalby.com" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <div class="hint" id="h-ln">Shaped like name@domain. We check it can receive your prices.</div>
+            <details class="help" id="wallet-help">
+              <summary>Don't have a Lightning address?</summary>
+              <ul>
+                <li><a href="https://getalby.com" target="_blank" rel="noopener noreferrer"><b>Alby</b><span>name@getalby.com</span></a></li>
+                <li><a href="https://www.walletofsatoshi.com" target="_blank" rel="noopener noreferrer"><b>Wallet of Satoshi</b><span>name@walletofsatoshi.com</span></a></li>
+                <li><a href="https://coinos.io" target="_blank" rel="noopener noreferrer"><b>Coinos</b><span>name@coinos.io</span></a></li>
+                <li><a href="https://www.blink.sv" target="_blank" rel="noopener noreferrer"><b>Blink</b><span>name@blink.sv</span></a></li>
+              </ul>
+            </details>
+          </div>
+
+          <!-- step 4 -->
+          <div data-step="4" hidden>
+            <h2>Review</h2>
+            <p class="sub">Free during the beta. You get a private manage link instead of an account.</p>
+            <dl class="summary">
+              <dt>Server</dt><dd class="mono" id="r-up"></dd>
+              <dt>Type</dt><dd id="r-kind"></dd>
+              <dt>Prices</dt><dd id="r-price"></dd>
+              <dt>Paid to</dt><dd class="mono" id="r-ln"></dd>
+            </dl>
+            <div class="note"><svg width="16" height="16"><use href="#i-info" /></svg>
+              <span>One step follows: add a header check to your server, so only paid calls get in. We give you the code,
+                and your URL goes live as soon as the check works.</span></div>
+            <label class="check">
+              <input type="checkbox" id="f-terms" required />
+              <span>I run this server or am allowed to charge for it. This is a free beta with no uptime guarantee,
+                and the ngx-l402 team may disable endpoints that are abused.</span>
+            </label>
+            <button class="btn btn--primary" type="submit" id="create-btn" style="width:100%;min-height:50px;font-size:15.5px">Create my paid URL</button>
+            <ol class="progress" id="create-steps" hidden>
+              <li id="s-url"><span class="ic"></span>Your server answers from our gateway</li>
+              <li id="s-ln"><span class="ic"></span>Your wallet can receive these prices</li>
+              <li id="s-gw"><span class="ic"></span>Adding it to the gateway</li>
+            </ol>
+          </div>
+
+          <div class="nav-row">
+            <button class="btn btn--ghost" type="button" id="back-btn">Back</button>
+            <button class="btn btn--primary" type="button" id="next-btn">Continue</button>
+          </div>
+        </form>
+
+        <aside class="preview" aria-label="Preview">
+          <div class="term">
+            <div class="term__bar"><i></i><i></i><i></i><span>What clients will see</span></div>
+            <pre id="pv"></pre>
+          </div>
+          <div class="earn" role="group" aria-labelledby="earn-h">
+            <h3 id="earn-h">What you earn at this price, in sats</h3>
+            <div><span>100 calls</span><b id="e1"></b><em id="e1f"></em></div>
+            <div><span>1,000 calls</span><b id="e2"></b><em id="e2f"></em></div>
+            <div><span>10,000 calls</span><b id="e3"></b><em id="e3f"></em></div>
+          </div>
+          <div class="side">
+            <h3>Who can pay?</h3>
+            <p>Any client that speaks <a class="link" href="https://github.com/lightninglabs/L402" target="_blank" rel="noopener noreferrer">L402</a>:
+              AI agents, MCP clients, scripts, or a browser with a Lightning wallet.
+              See the <a class="link" href="https://github.com/ngx-l402/ngx-l402/tree/main/examples" target="_blank" rel="noopener noreferrer">examples</a>.</p>
+            <h3>No lock-in</h3>
+            <p>The gateway runs the open-source <a class="link" href="https://github.com/ngx-l402/ngx-l402" target="_blank" rel="noopener noreferrer">ngx_l402</a>
+              nginx module. Download your config anytime and run it yourself.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================ MANAGE -->
+    <section id="view-manage" hidden>
+      <div class="dash">
+        <nav class="apps" aria-label="Your endpoints">
+          <h2>On this browser</h2>
+          <div id="apps-list"></div>
+          <a class="new" href="/monetize/">+ New paid endpoint</a>
+          <p>Saved here so you can come back. Your manage links still work anywhere.</p>
+        </nav>
+
+        <div>
+          <div id="save-link" class="alert alert--warn" hidden>
+            <strong>Save this manage link.</strong> It's the only way to change or delete this endpoint from another device,
+            and we can't show it again.
+            <div class="copyrow" style="margin-top:10px">
+              <code class="box" id="m-link"></code>
+              <button class="btn btn--ghost btn--sm" type="button" id="m-link-copy">Copy</button>
+            </div>
+          </div>
+          <div id="m-error" class="alert alert--error" role="alert" hidden></div>
+          <div id="m-ok" class="alert alert--ok" role="status" hidden></div>
+
+          <div class="head">
+            <div>
+              <div class="eyebrow"><span class="kind" id="m-kind"></span><span id="m-status" class="status"></span></div>
+              <h1 id="m-title"></h1>
+              <div class="urlbar">
+                <code id="m-gw"></code>
+                <button class="btn btn--ghost btn--sm" type="button" data-copy="m-gw">Copy</button>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn btn--ghost" type="button" id="pause-btn">Pause</button>
+            </div>
+          </div>
+          <div id="m-disabled" class="alert alert--error" hidden></div>
+          <div id="m-pending" class="alert alert--warn" hidden><strong>Your paid URL isn't live yet.</strong>
+            Add the header check from “Protect your server”, then press “Check and go live”. Until then it answers 503 and charges nobody. Endpoints that never go live are deleted after 7 days without changes.</div>
+
+          <div class="tabs" role="tablist">
+            <button role="tab" type="button" data-tab="overview" aria-selected="true">Overview</button>
+            <button role="tab" type="button" data-tab="prices" aria-selected="false">Prices</button>
+            <button role="tab" type="button" data-tab="protect" aria-selected="false">Protect your server</button>
+            <button role="tab" type="button" data-tab="settings" aria-selected="false">Settings</button>
+          </div>
+
+          <!-- overview -->
+          <div data-panel="overview">
+            <div class="grid2">
+              <div class="card" id="tester">
+                <h2>Make a test call</h2>
+                <p class="sub" id="t-sub">Call your paid URL like a client would, pay the invoice, and watch the request reach your server.</p>
+                <div id="t-mcp" hidden>
+                  <div class="row">
+                    <select id="t-tool" class="grow" aria-label="Tool to call"></select>
+                    <button class="btn btn--primary" type="button" id="t-call">Call tool</button>
+                  </div>
+                  <label class="field" style="margin:12px 0 0">
+                    <span class="label">Arguments <span class="opt">JSON</span></span>
+                    <textarea id="t-args" spellcheck="false">{}</textarea>
+                  </label>
+                </div>
+                <div id="t-http">
+                  <div class="row">
+                    <div class="suffix grow"><span id="t-prefix" style="border-radius:9px 0 0 9px;border:1px solid var(--rule-2);border-right:0" class="mono"></span>
+                      <input type="text" id="t-path" placeholder="path, e.g. users/1" autocomplete="off" spellcheck="false" aria-label="Path to request" style="border-radius:0 9px 9px 0" /></div>
+                    <button class="btn btn--primary" type="button" id="t-go">Request</button>
+                  </div>
+                </div>
+                <div id="t-msg" class="tip" hidden></div>
+                <div class="invoice" id="t-invoice" hidden>
+                  <div class="qr" id="t-qr" aria-label="Invoice QR code"></div>
+                  <div>
+                    <div class="invoice__amt" id="t-amt"></div>
+                    <div class="invoice__to" id="t-to"></div>
+                    <div class="row">
+                      <button class="btn btn--primary btn--sm" type="button" id="t-webln">Pay with browser wallet</button>
+                      <a class="btn btn--ghost btn--sm" id="t-wallet" href="#">Open in wallet</a>
+                      <button class="btn btn--ghost btn--sm" type="button" id="t-copy">Copy invoice</button>
+                    </div>
+                    <div class="row" style="margin-top:10px">
+                      <input class="grow mono" type="text" id="t-preimage" placeholder="…or paste the payment preimage" autocomplete="off" spellcheck="false" style="font-size:12.5px" />
+                      <button class="btn btn--ghost btn--sm" type="button" id="t-unlock">Unlock</button>
+                    </div>
+                    <p class="tip">The sats go to your own address. Some wallets can't pay themselves, so pay from a different wallet.</p>
+                  </div>
+                </div>
+                <div class="result" id="t-result" hidden>
+                  <div class="alert" id="t-result-head"></div>
+                  <pre class="box" id="t-body"></pre>
+                </div>
+              </div>
+
+              <div>
+                <div class="card">
+                  <h3>Connect a client</h3>
+                  <p class="sub" id="c-sub" style="margin-bottom:12px"></p>
+                  <pre class="box" id="c-snippet"></pre>
+                  <div class="row" style="margin-top:10px"><button class="btn btn--ghost btn--sm" type="button" data-copy="c-snippet">Copy</button></div>
+                </div>
+                <div class="card">
+                  <h3>Details</h3>
+                  <dl class="summary" style="grid-template-columns:110px minmax(0,1fr);margin:10px 0 0;font-size:14px">
+                    <dt>Forwards to</dt><dd class="mono" id="m-up"></dd>
+                    <dt>Price</dt><dd id="m-price"></dd>
+                    <dt>Paid to</dt><dd class="mono" id="m-ln"></dd>
+                  </dl>
+                </div>
+                <div class="card">
+                  <h3>Help agents find it</h3>
+                  <p class="sub" style="margin-bottom:12px">It's in our gateway's machine-readable list. Add it to the public L402 directories too.</p>
+                  <div class="row">
+                    <a class="btn btn--ghost btn--sm" href="https://satring.com/submit" target="_blank" rel="noopener noreferrer">satring.com ↗</a>
+                    <a class="btn btn--ghost btn--sm" href="https://402index.io" target="_blank" rel="noopener noreferrer">402index.io ↗</a>
+                    <a class="btn btn--ghost btn--sm" id="m-manifest" href="#" target="_blank" rel="noopener noreferrer">Our list ↗</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- prices -->
+          <div data-panel="prices" hidden>
+            <form class="card" id="price-form" novalidate>
+              <h2>Prices</h2>
+              <p class="sub" id="pp-sub"></p>
+              <div id="pp-mcp" hidden>
+                <div class="tools">
+                  <div id="edit-tools"></div>
+                  <div class="default-row">
+                    <label for="e-price-mcp">Every other tool</label>
+                    <div class="suffix"><input type="number" id="e-price-mcp" min="1" step="1" inputmode="numeric" style="width:110px" /><span>sats</span></div>
+                    <p>Tools without their own price, including tools your server adds later.</p>
+                  </div>
+                </div>
+                <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center">
+                  <span class="tip" style="margin:0" id="pp-read">Tools read from your server just now.</span>
+                  <button class="btn btn--ghost btn--sm" type="button" id="edit-reload">Read tools again</button>
+                </div>
+              </div>
+              <div id="pp-http">
+                <label class="label" for="e-price">Price per request</label>
+                <div class="suffix" style="width:200px"><input type="number" id="e-price" min="1" step="1" inputmode="numeric" /><span>sats</span></div>
+              </div>
+              <div class="nav-row"><span></span><button class="btn btn--primary" type="submit" id="price-save">Save prices</button></div>
+            </form>
+          </div>
+
+          <!-- protect -->
+          <div data-panel="protect" hidden>
+            <div class="card">
+              <h2 id="p-title2"></h2>
+              <p class="sub" id="p-sub2"></p>
+              <label class="label">Your gateway secret</label>
+              <div class="copyrow">
+                <code class="box" id="secret"></code>
+                <button class="btn btn--ghost btn--sm" type="button" data-copy="secret">Copy</button>
+              </div>
+              <div style="margin-top:18px">
+                <div class="seg" role="tablist" aria-label="Snippet language">
+                  <button type="button" data-snip="express" aria-selected="true">Express</button>
+                  <button type="button" data-snip="fastapi" aria-selected="false">FastAPI</button>
+                  <button type="button" data-snip="go" aria-selected="false">Go</button>
+                  <button type="button" data-snip="nginx" aria-selected="false">nginx</button>
+                </div>
+                <pre class="box" id="snippet"></pre>
+              </div>
+              <div class="door" id="door" data-state="">
+                <span id="door-result" role="status"></span>
+                <button class="btn btn--ghost btn--sm" type="button" id="door-check">Check my server</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- settings -->
+          <div data-panel="settings" hidden>
+            <form class="card" id="edit-form" novalidate>
+              <h2>Settings</h2>
+              <p class="sub">Changes go live in a few seconds.</p>
+              <div class="row2">
+                <label class="field"><span class="label">Name</span><input type="text" name="name" maxlength="60" /></label>
+                <label class="field"><span class="label">Lightning address</span><input class="mono" type="text" name="lightning_address" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+              </div>
+              <label class="field"><span class="label" id="l-edit-url">Server URL</span><input class="mono" type="url" name="upstream_url" autocomplete="off" spellcheck="false" /></label>
+              <div class="row"><button class="btn btn--primary" type="submit" id="save-btn">Save changes</button></div>
+            </form>
+            <div class="card">
+              <h3>Run it yourself</h3>
+              <p class="sub" style="margin-bottom:12px">Download an nginx config with these prices and your wallet, for the ngx-l402 Docker image.</p>
+              <button class="btn btn--ghost" type="button" id="export-btn">Download nginx.conf</button>
+            </div>
+            <div class="card danger">
+              <h3>Delete this endpoint</h3>
+              <p class="sub" style="margin-bottom:12px">The paid URL stops working at once. Payments already made stay in your wallet.</p>
+              <button class="btn btn--danger" type="button" id="delete-btn">Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-deleted" hidden>
+      <div class="hero">
+        <h1>Endpoint deleted</h1>
+        <p>The paid URL no longer works. <a class="link" href="/monetize/">Create another one</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <span class="mono">ngx-l402.org · MIT</span>
+      <span>Non-custodial. Not a wallet. Questions? <a class="link" href="https://github.com/ngx-l402/ngx-l402/issues"
+          target="_blank" rel="noopener noreferrer">Open an issue</a>.</span>
+    </div>
+  </footer>
+
+  <script src="qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
