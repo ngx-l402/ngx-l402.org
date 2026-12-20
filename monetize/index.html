@@ -43,6 +43,7 @@
       --shadow: 0 1px 0 rgba(20, 20, 10, .04), 0 14px 34px -20px rgba(20, 20, 10, .28);
     }
     :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg: #17180f; --bg-2: #212217; --bg-3: #2a2b1f; --card: #1d1e14;
       --ink: #eceadd; --ink-2: #c8c5b6; --ink-3: #a3a091; --ink-4: #75735f;
       --rule: #303124; --rule-2: #3f402e;
@@ -250,6 +251,10 @@
       padding: 2px 7px; border-radius: 999px; flex: none; }
     .apps .new { margin-top: 8px; justify-content: center; border: 1px dashed var(--rule-2); color: var(--ink-2); }
     .apps p { font-size: 12px; color: var(--ink-3); padding: 6px 10px 0; margin: 0; }
+    .apps--row, .apps--row div { display: flex; flex-flow: row wrap; gap: 8px; align-items: center; position: static; }
+    .apps--row { margin-bottom: 26px; }
+    .apps--row h2 { padding: 0 6px 0 0; }
+    .apps--row a { max-width: 260px; border: 1px solid var(--rule-2); background: var(--card); }
     .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
     .head h1 { font-size: 30px; letter-spacing: -0.025em; margin-top: 6px; }
     .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
@@ -260,7 +265,7 @@
     .status--disabled { color: var(--bad); } .status--disabled::before { background: var(--bad); }
     .urlbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
     .urlbar code { font: 14px 'JetBrains Mono', monospace; padding: 9px 12px; background: var(--bg-2); border-radius: 8px; overflow-wrap: anywhere; }
-    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin: 4px 0 22px; overflow-x: auto; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin: 4px 0 22px; overflow: auto hidden; }
     .tabs button { padding: 11px 14px; border: 0; background: transparent; font-size: 14.5px; color: var(--ink-3); cursor: pointer;
       border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
     .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
@@ -292,6 +297,8 @@
       .stepper { grid-column: 1 / -1; position: static; flex-direction: row; overflow-x: auto; }
       .stepper li { flex: 1 0 auto; }
       .stepper .free { display: none; }
+      .invoice { grid-template-columns: 1fr; }
+      .qr { margin: 0 auto; }
     }
     @media (max-width: 900px) {
       :root { --pad-x: 18px; }
@@ -306,8 +313,6 @@
       .row2 { grid-template-columns: 1fr; gap: 0; }
       .summary { grid-template-columns: 1fr; gap: 2px 0; }
       .summary dd { margin-bottom: 10px; }
-      .invoice { grid-template-columns: 1fr; }
-      .qr { margin: 0 auto; }
       details.help ul { grid-template-columns: 1fr; }
       .nav .hide-sm { display: none; }
       .brand em { display: none; }
@@ -351,6 +356,11 @@
         <p>Point us at your server, price each tool, and get a paid URL. We run the paywall; every payment goes
           straight to your wallet. Your server needs one small header check, and you can take the config with you anytime.</p>
       </div>
+
+      <nav class="apps apps--row" id="apps-create" aria-label="Your endpoints" hidden>
+        <h2>On this browser</h2>
+        <div data-apps></div>
+      </nav>
 
       <div class="wizard">
         <ol class="stepper" aria-label="Steps">
@@ -445,6 +455,7 @@
               <dt>Prices</dt><dd id="r-price"></dd>
               <dt>Paid to</dt><dd class="mono" id="r-ln"></dd>
             </dl>
+            <p class="tip" style="margin:-8px 0 22px">Once it's live, the gateway's public list shows your paid URL, prices and Lightning address, so agents can find it.</p>
             <div class="note"><svg width="16" height="16"><use href="#i-info" /></svg>
               <span>One step follows: add a header check to your server, so only paid calls get in. We give you the code,
                 and your URL goes live as soon as the check works.</span></div>
@@ -496,7 +507,7 @@
       <div class="dash">
         <nav class="apps" aria-label="Your endpoints">
           <h2>On this browser</h2>
-          <div id="apps-list"></div>
+          <div data-apps></div>
           <a class="new" href="/monetize/">+ New paid endpoint</a>
           <p>Saved here so you can come back. Your manage links still work anywhere.</p>
         </nav>

@@ -90,6 +90,8 @@
     return "≈ " + new Intl.NumberFormat(undefined, opts).format(v);
   }
   const sats = (n) => nf.format(n) + (n === 1 ? " sat" : " sats");
+  // The whole number in a price field, or 0. `parseInt` would read 1e3 as 1.
+  const satsIn = (input) => { const n = Number(input.value); return Number.isInteger(n) ? n : 0; };
 
   /* ------------------------------------------------------------ small helpers */
   function hint(el, state, text) {
@@ -171,7 +173,7 @@
     box.querySelectorAll("input[data-tool]").forEach((inp) => {
       const free = box.querySelector('[data-free="' + CSS.escape(inp.dataset.tool) + '"]');
       if (free && free.getAttribute("aria-pressed") === "true") out.push({ name: inp.dataset.tool, price_sats: null });
-      else if (inp.value.trim()) out.push({ name: inp.dataset.tool, price_sats: parseInt(inp.value, 10) || 0 });
+      else if (inp.value.trim()) out.push({ name: inp.dataset.tool, price_sats: satsIn(inp) });
     });
     return out;
   }
@@ -197,7 +199,7 @@
   let pricedUrl = ""; // the server whose tools are in the price list
   let step = 1;
 
-  const defaultPrice = () => parseInt((mcpInfo ? fPriceMcp : fPrice).value, 10);
+  const defaultPrice = () => satsIn(mcpInfo ? fPriceMcp : fPrice);
 
   function urlSyntax(v) {
     let u;
@@ -275,6 +277,7 @@
       hint(hUrl, "bad", ex.message);
       mark(fUrl, "bad");
     }
+    show($("create-error"), false); // Continue may have been pressed too early
     nav();
   }, 600);
 
@@ -314,7 +317,7 @@
     return null;
   }
   function onPrice() {
-    const p = parseInt(fPrice.value, 10);
+    const p = satsIn(fPrice);
     document.querySelectorAll("#p-http .chip").forEach((c) => c.classList.toggle("is-on", +c.dataset.price === p));
     $("price-fiat").textContent = p > 0 ? fiat(p) : "";
     setPlaceholders($("mcp-tools"), defaultPrice());
@@ -350,6 +353,7 @@
       hint(hLn, "bad", ex.message);
       mark(fLn, "bad");
     }
+    show($("create-error"), false);
     onPrice();
   }, 600);
   fLn.addEventListener("input", () => {
@@ -363,7 +367,7 @@
 
   /* live preview */
   function preview() {
-    const p = Math.max(0, defaultPrice() || 0);
+    const p = Math.max(0, defaultPrice());
     const pf = fiat(p);
     const span = (cls, t) => '<span class="' + cls + '">' + t + "</span>";
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -516,6 +520,9 @@
   /* ============================================================ MANAGE */
   let current = null; // { id, token, api }
   let liveTools = null;
+  // A request can finish after another endpoint was opened.
+  const isOpen = (id) => !!current && current.id === id;
+  const isLive = () => !!current && current.api.status === "active" && current.api.verified;
 
   /* endpoints remembered on this browser */
   const SAVED = "ngxl402:endpoints";
@@ -527,14 +534,17 @@
   }
   function forget(id) { store.set(SAVED, saved().filter((x) => x.id !== id)); }
   function renderApps() {
-    const box = $("apps-list");
-    box.innerHTML = "";
-    saved().forEach((x) => {
-      const a = el("a");
-      a.href = location.pathname + location.search + "#manage=" + x.id + "." + x.token;
-      if (current && current.id === x.id) a.setAttribute("aria-current", "page");
-      a.append(el("span", null, x.name || x.id), el("span", "tag", x.kind === "mcp" ? "MCP" : "API"));
-      box.append(a);
+    const list = saved();
+    show($("apps-create"), list.length > 0);
+    document.querySelectorAll("[data-apps]").forEach((box) => {
+      box.innerHTML = "";
+      list.forEach((x) => {
+        const a = el("a");
+        a.href = location.pathname + location.search + "#manage=" + x.id + "." + x.token;
+        if (isOpen(x.id)) a.setAttribute("aria-current", "page");
+        a.append(el("span", null, x.name || x.id), el("span", "tag", x.kind === "mcp" ? "MCP" : "API"));
+        box.append(a);
+      });
     });
   }
 
@@ -549,6 +559,7 @@
     flash.t = setTimeout(() => show(e, false), 3500);
   }
   function mError(msg) { $("m-error").textContent = msg || ""; show($("m-error"), !!msg); }
+  function mFailed({ id, api }, ex) { mError((isOpen(id) ? "" : (api.name || id) + ": ") + ex.message); }
 
   /* tabs */
   function tab(name) {
@@ -599,41 +610,43 @@
       : "Call your paid URL like a client would, pay the invoice, and watch the request reach your server.";
     $("t-prefix").textContent = new URL(api.gateway_url).pathname;
     $("t-prefix").title = api.gateway_url;
-    const live = api.status === "active" && api.verified;
-    $("t-go").disabled = !live;
-    $("t-call").disabled = !live;
+    $("t-go").disabled = $("t-call").disabled = !isLive();
 
     // prices
     show($("pp-mcp"), isMcp);
     show($("pp-http"), !isMcp);
     $("pp-sub").textContent = isMcp ? "Leave a tool empty to charge the default, or mark it free." : "What a client pays for each request.";
-    $("e-price").value = api.price_sats;
-    $("e-price-mcp").value = api.price_sats;
-    if (isMcp) renderToolEditors(api);
 
     // protect
     $("secret").textContent = api.origin_secret;
     renderSnippet();
 
     // settings
-    const f = $("edit-form");
-    f.name.value = api.name;
-    f.lightning_address.value = api.lightning_address;
-    f.upstream_url.value = api.upstream_url;
     $("l-edit-url").textContent = isMcp ? "MCP server URL" : "API URL";
     const locked = api.status === "disabled";
     document.querySelectorAll("#edit-form input, #save-btn, #price-form input, #price-form button").forEach((x) => (x.disabled = locked));
     renderApps();
   }
 
-  function renderToolEditors(api) {
+  // The forms aren't part of render(), which would drop unsaved changes.
+  function fillPrices(api) {
+    $("e-price").value = $("e-price-mcp").value = api.price_sats;
+    if (api.kind === "mcp") renderToolEditors(api, api.tools);
+  }
+  function fillSettings(api) {
+    const f = $("edit-form");
+    f.name.value = api.name;
+    f.lightning_address.value = api.lightning_address;
+    f.upstream_url.value = api.upstream_url;
+  }
+  function renderToolEditors(api, shown) {
     const known = liveTools || [];
     const names = new Set(known.map((t) => t.name));
     const tools = known.concat(api.tools.filter((t) => !names.has(t.name))
       .map((t) => ({ name: t.name, description: liveTools ? "Not on your server right now" : "", priceable: true })));
-    const prices = {};
-    api.tools.forEach((t) => (prices[t.name] = t.price_sats));
-    toolRows($("edit-tools"), tools, prices, api.price_sats);
+    const byName = (list) => Object.fromEntries(list.map((t) => [t.name, t.price_sats]));
+    const prices = byName(api.tools);
+    toolRows($("edit-tools"), tools, byName(shown), satsIn($("e-price-mcp")));
     const sel = $("t-tool"), was = sel.value;
     sel.innerHTML = "";
     tools.forEach((t) => {
@@ -646,15 +659,19 @@
   }
   async function loadLiveTools() {
     if (!current || current.api.kind !== "mcp") return;
+    const { id, token } = current;
     $("pp-read").textContent = "Reading tools from your server…";
+    let tools = null, note;
     try {
-      liveTools = (await call("POST", "/api/apis/" + current.id + "/tools", {}, current.token)).tools;
-      $("pp-read").textContent = liveTools.length + " tools read from your server just now.";
+      tools = (await call("POST", "/api/apis/" + id + "/tools", {}, token)).tools;
+      note = tools.length + " tools read from your server just now.";
     } catch (ex) {
-      liveTools = null;
-      $("pp-read").textContent = "Couldn't read tools: " + ex.message;
+      note = "Couldn't read tools: " + ex.message;
     }
-    if (current) renderToolEditors(current.api);
+    if (!isOpen(id)) return;
+    liveTools = tools;
+    $("pp-read").textContent = note;
+    renderToolEditors(current.api, readTools($("edit-tools")));
   }
 
   function openManage(id, token, api, fresh) {
@@ -665,11 +682,15 @@
     history.replaceState(null, "", location.pathname + location.search + "#manage=" + id + "." + token);
     liveTools = null;
     resetTester();
+    armDelete(false);
+    mError("");
     $("door").dataset.state = "";
     $("door-result").textContent = api.verified
       ? "Check whether your server still refuses requests that skip the gateway."
       : "Added the check and deployed? We'll call your server without the secret, with a wrong one, and with yours.";
     render(api);
+    fillPrices(api);
+    fillSettings(api);
     tab(api.verified ? "overview" : "protect");
     loadLiveTools();
     show($("view-create"), false);
@@ -739,7 +760,7 @@
     out.textContent = "Calling your server with and without the secret…";
     try {
       const r = await call("POST", "/api/apis/" + id + "/verify", {}, token);
-      if (!current || current.id !== id) return; // another endpoint was opened meanwhile
+      if (!isOpen(id)) return;
       box.dataset.state = r.result === "enforced" ? "closed" : "open";
       out.textContent = {
         enforced: "Closed ✓  Your server refuses requests without the secret and accepts ours.",
@@ -749,23 +770,24 @@
         unreachable: "We couldn't connect to your server, so this proves nothing yet. Is it up and reachable from the internet?",
         unclear: "Couldn't tell: your server has to answer 401 or 403 without the secret, and normally with it.",
       }[r.result] || "";
-      const wentLive = !api.verified && r.api.verified;
       current.api = r.api;
-      if (wentLive) {
-        render(r.api);
-        flash("Your paid URL is live.");
+      render(r.api);
+      if (!api.verified && r.api.verified) {
+        flash(isLive() ? "Your paid URL is live." : "Your server passed the check. Resume the endpoint to take its paid URL live.");
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (ex) {
-      out.textContent = ex.message;
+      if (isOpen(id)) out.textContent = ex.message;
     } finally {
       b.disabled = false;
     }
   });
 
   /* ---------------- test calls ---------------- */
-  const pay = { macaroon: null, invoice: null, url: null };
+  // The call waiting for payment: { macaroon, invoice, id, url or mcp }.
+  let pay = null;
   function resetTester() {
+    pay = null;
     show($("t-invoice"), false);
     show($("t-result"), false);
     tmsg("");
@@ -787,8 +809,8 @@
     e.style.color = isError ? "var(--bad)" : "";
     show(e, !!text);
   }
-  function showInvoice(ch, what) {
-    Object.assign(pay, ch);
+  function showInvoice(ch, what, retry) {
+    pay = { ...ch, ...retry };
     const s = invoiceSats(ch.invoice);
     $("t-amt").innerHTML = "";
     $("t-amt").append(s != null ? sats(s) : "Invoice");
@@ -830,33 +852,35 @@
   function testUrl() { return current.api.gateway_url + $("t-path").value.trim().replace(/^\/+/, ""); }
   $("t-go").addEventListener("click", async () => {
     if (!current) return;
+    const { id } = current, url = testUrl(), btn = $("t-go");
     resetTester();
-    tmsg("→ GET " + testUrl());
-    const btn = $("t-go");
+    tmsg("→ GET " + url);
     btn.disabled = true;
     try {
-      pay.url = testUrl();
-      const resp = await fetch(pay.url);
+      const resp = await fetch(url);
+      if (!isOpen(id)) return;
       if (resp.status === 402) {
         const ch = parseChallenge(resp.headers.get("WWW-Authenticate"));
         if (!ch) return tmsg("Got 402, but the browser couldn't read the invoice.", true);
-        showInvoice(ch, pay.url.replace(/^https?:\/\//, ""));
+        showInvoice(ch, url.replace(/^https?:\/\//, ""), { id, url });
       } else if (resp.status === 503) {
         tmsg("This endpoint is paused. Resume it first.", true);
       } else {
         tmsg("Unexpected HTTP " + resp.status + " from the gateway.", true);
       }
     } catch (_) {
-      tmsg("Couldn't reach the gateway from this browser.", true);
+      if (isOpen(id)) tmsg("Couldn't reach the gateway from this browser.", true);
     } finally {
-      btn.disabled = current.api.status !== "active";
+      btn.disabled = !isLive();
     }
   });
 
   // MCP: speaks 2025-06-18 like most clients today, so the gateway prices the
   // call from its body and answers an unpaid one with 200 + a JSON-RPC error.
-  const MCP_VERSION = "2025-06-18";
-  const mcp = { sid: null, tool: null, args: null, id: 10 };
+  // A server without `initialize` only speaks 2026-07-28, so it gets that.
+  const MCP_VERSION = "2025-06-18", MCP_MODERN = "2026-07-28";
+  const MCP_CLIENT = { name: "ngx-l402 tester", version: "1" };
+  let rpcId = 10;
   function rpcFrom(text) {
     try { return JSON.parse(text); } catch (_) {}
     let found = null;
@@ -866,18 +890,25 @@
     });
     return found;
   }
-  async function mcpPost(body, auth) {
+  // m: { url, tool, args, sid, modern }
+  async function mcpPost(m, body, auth) {
     const h = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
-    if (body.method !== "initialize") h["MCP-Protocol-Version"] = MCP_VERSION;
-    if (mcp.sid) h["Mcp-Session-Id"] = mcp.sid;
+    if (m.modern) Object.assign(h, { "MCP-Protocol-Version": MCP_MODERN, "Mcp-Method": body.method, "Mcp-Name": m.tool });
+    else if (body.method !== "initialize") h["MCP-Protocol-Version"] = MCP_VERSION;
+    if (m.sid) h["Mcp-Session-Id"] = m.sid;
     if (auth) h.Authorization = auth;
-    const resp = await fetch(current.api.gateway_url, { method: "POST", headers: h, body: JSON.stringify(body) });
+    const resp = await fetch(m.url, { method: "POST", headers: h, body: JSON.stringify(body) });
     const text = await resp.text().catch(() => "");
     return { resp, text, msg: rpcFrom(text) };
   }
-  function mcpCall(auth) {
-    mcp.id += 1;
-    return mcpPost({ jsonrpc: "2.0", id: mcp.id, method: "tools/call", params: { name: mcp.tool, arguments: mcp.args } }, auth);
+  function mcpCall(m, auth) {
+    const params = { name: m.tool, arguments: m.args };
+    if (m.modern) params._meta = {
+      "io.modelcontextprotocol/protocolVersion": MCP_MODERN,
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": MCP_CLIENT,
+    };
+    return mcpPost(m, { jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params }, auth);
   }
   function mcpResult(r, paid) {
     const err = r.msg && r.msg.error;
@@ -888,95 +919,106 @@
   }
   $("t-call").addEventListener("click", async () => {
     if (!current) return;
+    const { id, api } = current, btn = $("t-call");
     resetTester();
     let args;
     try { args = JSON.parse($("t-args").value || "{}"); } catch (_) { return tmsg('Arguments must be JSON, like {"city": "Lisbon"}.', true); }
-    mcp.tool = $("t-tool").value;
-    mcp.args = args;
-    if (!mcp.tool) return tmsg("Your server lists no tools to call.", true);
-    const btn = $("t-call");
+    const m = { url: api.gateway_url, tool: $("t-tool").value, args };
+    if (!m.tool) return tmsg("Your server lists no tools to call.", true);
     btn.disabled = true;
     try {
       tmsg("→ initialize");
-      mcp.sid = null;
-      const init = await mcpPost({ jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: { name: "ngx-l402 tester", version: "1" } } });
-      if (!init.resp.ok) return tmsg("initialize failed: HTTP " + init.resp.status, true);
-      mcp.sid = init.resp.headers.get("Mcp-Session-Id");
-      await mcpPost({ jsonrpc: "2.0", method: "notifications/initialized" });
-      tmsg("→ tools/call " + mcp.tool);
-      const r = await mcpCall();
+      const init = await mcpPost(m, { jsonrpc: "2.0", id: 1, method: "initialize",
+        params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: MCP_CLIENT } });
+      if (!isOpen(id)) return;
+      m.modern = !init.resp.ok && api.headers_enforced;
+      if (!m.modern) {
+        if (!init.resp.ok) return tmsg("initialize failed: HTTP " + init.resp.status, true);
+        m.sid = init.resp.headers.get("Mcp-Session-Id");
+        await mcpPost(m, { jsonrpc: "2.0", method: "notifications/initialized" });
+        if (!isOpen(id)) return;
+      }
+      tmsg("→ tools/call " + m.tool);
+      const r = await mcpCall(m);
+      if (!isOpen(id)) return;
       const err = r.msg && r.msg.error;
       if ((err && err.code === 402) || r.resp.status === 402) {
         const ch = parseChallenge(r.resp.headers.get("WWW-Authenticate")) ||
           (err && err.data && err.data.invoice ? { macaroon: err.data.macaroon, invoice: err.data.invoice } : null);
         if (!ch) return tmsg("The gateway asked for payment, but the browser couldn't read the invoice.", true);
-        showInvoice(ch, mcp.tool);
+        showInvoice(ch, m.tool, { id, mcp: m });
       } else {
         tmsg("");
         mcpResult(r, false);
       }
     } catch (_) {
-      tmsg("Couldn't reach the gateway from this browser.", true);
+      if (isOpen(id)) tmsg("Couldn't reach the gateway from this browser.", true);
     } finally {
-      btn.disabled = current.api.status !== "active";
+      btn.disabled = !isLive();
     }
   });
 
-  $("t-copy").addEventListener("click", (e) => pay.invoice && copyText(pay.invoice, e.currentTarget));
+  $("t-copy").addEventListener("click", (e) => pay && copyText(pay.invoice, e.currentTarget));
   $("t-webln").addEventListener("click", async () => {
-    if (!pay.invoice) return;
+    const p = pay; // another test call can replace it while the wallet is open
+    if (!p) return;
     if (!window.webln) return tmsg("No browser wallet found. Install a WebLN wallet like Alby, or pay with any wallet and paste the preimage.", true);
     try {
       await window.webln.enable();
-      const r = await window.webln.sendPayment(pay.invoice);
+      const r = await window.webln.sendPayment(p.invoice);
       if (!r || !r.preimage) throw new Error("the wallet didn't return a preimage");
-      await unlock(r.preimage);
+      await unlock(p, r.preimage);
     } catch (ex) {
-      tmsg("Wallet: " + (ex.message || ex), true);
+      if (isOpen(p.id)) tmsg("Wallet: " + (ex.message || ex), true);
     }
   });
   $("t-unlock").addEventListener("click", () => {
     const p = $("t-preimage").value.trim().toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(p)) return tmsg("A preimage is 64 hex characters. Your wallet shows it in the payment details.", true);
-    unlock(p);
+    unlock(pay, p);
   });
-  async function unlock(preimage) {
-    const auth = "L402 " + pay.macaroon + ":" + preimage;
-    if (current.api.kind === "mcp") {
-      tmsg("→ tools/call " + mcp.tool + " with payment proof");
-      try {
-        const r = await mcpCall(auth);
-        tmsg("");
-        if (r.resp.ok && !(r.msg && r.msg.error)) show($("t-invoice"), false);
-        mcpResult(r, true);
-      } catch (_) { tmsg("Couldn't reach the gateway from this browser.", true); }
-      return;
+  async function unlock(p, preimage) {
+    if (!isOpen(p.id)) return;
+    const auth = "L402 " + p.macaroon + ":" + preimage;
+    const answered = (ok) => { tmsg(""); if (ok && pay === p) show($("t-invoice"), false); };
+    tmsg("→ " + (p.mcp ? "tools/call " + p.mcp.tool : "GET " + p.url) + " with payment proof");
+    try {
+      if (p.mcp) {
+        const r = await mcpCall(p.mcp, auth);
+        if (!isOpen(p.id)) return;
+        answered(r.resp.ok && !(r.msg && r.msg.error));
+        return mcpResult(r, true);
+      }
+      const resp = await fetch(p.url, { headers: { Authorization: auth } });
+      const body = await bodyPreview(resp);
+      if (!isOpen(p.id)) return;
+      answered(resp.ok);
+      result(resp.ok,
+        resp.ok ? "Paid ✓  Your API answered " + resp.status + ". This is what your clients get:"
+          : resp.status === 401 ? "401: the payment proof didn't match. Each payment unlocks one request, so request a new invoice."
+            : "HTTP " + resp.status + " after paying. If it's 502 or 504, the gateway couldn't reach your API.",
+        body);
+    } catch (_) {
+      if (isOpen(p.id)) tmsg("Couldn't reach the gateway from this browser.", true);
     }
-    tmsg("→ GET " + pay.url + " with payment proof");
-    let resp;
-    try { resp = await fetch(pay.url, { headers: { Authorization: auth } }); } catch (_) { return tmsg("Couldn't reach the gateway from this browser.", true); }
-    tmsg("");
-    if (resp.ok) show($("t-invoice"), false);
-    result(resp.ok,
-      resp.ok ? "Paid ✓  Your API answered " + resp.status + ". This is what your clients get:"
-        : resp.status === 401 ? "401: the payment proof didn't match. Each payment unlocks one request, so request a new invoice."
-          : "HTTP " + resp.status + " after paying. If it's 502 or 504, the gateway couldn't reach your API.",
-      await bodyPreview(resp));
   }
 
   /* ---------------- edits ---------------- */
-  async function mutate(btn, fn, okMsg) {
+  // Returns the changed endpoint if it's still the open one.
+  async function mutate(btn, patch, okMsg) {
+    const was = current, { id, token } = was;
     mError("");
     btn.disabled = true;
     try {
-      const api = await fn();
+      const api = await call("PATCH", "/api/apis/" + id, patch, token);
+      remember(id, token, api);
+      if (!isOpen(id)) return void renderApps();
       current.api = api;
-      remember(current.id, current.token, api);
       render(api);
-      flash(typeof okMsg === "function" ? okMsg() : okMsg);
+      flash(okMsg(api));
+      return api;
     } catch (ex) {
-      mError(ex.message);
+      mFailed(was, ex);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       btn.disabled = !current || current.api.status === "disabled";
@@ -986,20 +1028,20 @@
     e.preventDefault();
     if (!current) return;
     const a = current.api, patch = {};
-    const price = parseInt((a.kind === "mcp" ? $("e-price-mcp") : $("e-price")).value, 10) || 0;
+    const price = satsIn(a.kind === "mcp" ? $("e-price-mcp") : $("e-price"));
     if (price !== a.price_sats) patch.price_sats = price;
     if (a.kind === "mcp") {
       const tools = readTools($("edit-tools"));
       if (toolsKey(tools) !== toolsKey(a.tools)) patch.tools = tools;
     }
     if (!Object.keys(patch).length) return flash("Nothing to save.");
-    await mutate($("price-save"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token), "Prices saved.");
+    const api = await mutate($("price-save"), patch, () => "Prices saved.");
+    if (api) fillPrices(api);
   });
-  $("e-price-mcp").addEventListener("input", () => setPlaceholders($("edit-tools"), parseInt($("e-price-mcp").value, 10)));
+  $("e-price-mcp").addEventListener("input", () => setPlaceholders($("edit-tools"), satsIn($("e-price-mcp"))));
   $("edit-reload").addEventListener("click", async (e) => {
     if (!current) return;
-    await mutate(e.currentTarget, () => call("PATCH", "/api/apis/" + current.id, { rediscover: true }, current.token), "Read your server again.");
-    loadLiveTools();
+    if (await mutate(e.currentTarget, { rediscover: true }, () => "Read your server again.")) loadLiveTools();
   });
   $("edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1009,47 +1051,52 @@
     if (f.lightning_address.value.trim() !== a.lightning_address) patch.lightning_address = f.lightning_address.value.trim();
     if (f.upstream_url.value.trim() !== a.upstream_url) patch.upstream_url = f.upstream_url.value.trim();
     if (!Object.keys(patch).length) return flash("Nothing to save.");
-    await mutate($("save-btn"), () => call("PATCH", "/api/apis/" + current.id, patch, current.token),
-      () => (current.api.verified ? "Saved. Changes are live." : "Saved. Your new server has to pass the check before the paid URL is live."));
-    if (patch.upstream_url && current && !current.api.verified) tab("protect");
+    const api = await mutate($("save-btn"), patch,
+      (x) => (x.verified ? "Saved. Changes are live." : "Saved. Your new server has to pass the check before the paid URL is live."));
+    if (!api) return;
+    fillSettings(api);
+    if (patch.upstream_url && !api.verified) tab("protect");
   });
   $("pause-btn").addEventListener("click", async (e) => {
     if (!current) return;
     const pause = current.api.status !== "paused";
-    await mutate(e.currentTarget, () => call("PATCH", "/api/apis/" + current.id, { paused: pause }, current.token),
-      pause ? "Paused. The paid URL now answers 503." : () => (current.api.verified ? "Resumed. The paid URL is live again." : "Resumed. It goes live once your server passes the check."));
+    await mutate(e.currentTarget, { paused: pause },
+      (x) => (pause ? "Paused. The paid URL now answers 503." : x.verified ? "Resumed. The paid URL is live again." : "Resumed. It goes live once your server passes the check."));
   });
-  let deleteArmed = false;
+  let deleteArmed = false, disarm;
+  function armDelete(on) {
+    clearTimeout(disarm);
+    deleteArmed = on;
+    $("delete-btn").textContent = on ? "Click again to delete" : "Delete";
+    if (on) disarm = setTimeout(() => armDelete(false), 4000);
+  }
   $("delete-btn").addEventListener("click", async (e) => {
     if (!current) return;
-    const b = e.currentTarget;
-    if (!deleteArmed) {
-      deleteArmed = true;
-      b.textContent = "Click again to delete";
-      setTimeout(() => { deleteArmed = false; b.textContent = "Delete"; }, 4000);
-      return;
-    }
+    if (!deleteArmed) return armDelete(true);
+    const b = e.currentTarget, was = current;
     mError("");
     b.disabled = true;
     try {
-      await call("DELETE", "/api/apis/" + current.id, undefined, current.token);
-      forget(current.id);
+      await call("DELETE", "/api/apis/" + was.id, undefined, was.token);
+      forget(was.id);
+      if (!isOpen(was.id)) return renderApps();
       current = null;
       history.replaceState(null, "", location.pathname + location.search);
       show($("view-manage"), false);
       show($("view-deleted"), true);
       window.scrollTo(0, 0);
     } catch (ex) {
-      mError(ex.message);
+      mFailed(was, ex);
     } finally {
       b.disabled = false;
     }
   });
   $("export-btn").addEventListener("click", async () => {
     if (!current) return;
+    const was = current;
     mError("");
     try {
-      const text = await call("GET", "/api/apis/" + current.id + "/nginx.conf", undefined, current.token);
+      const text = await call("GET", "/api/apis/" + was.id + "/nginx.conf", undefined, was.token);
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
       const a = el("a");
       a.href = url;
@@ -1059,10 +1106,9 @@
       a.remove();
       URL.revokeObjectURL(url);
     } catch (ex) {
-      mError(ex.message);
+      mFailed(was, ex);
     }
   });
-  fiatListeners.push(() => current && render(current.api));
 
   /* ============================================================ BOOT */
   function parseHash() {
@@ -1070,6 +1116,8 @@
     return m ? { id: m[1], token: m[2] } : null;
   }
   function showCreate() {
+    current = null;
+    renderApps();
     show($("view-manage"), false);
     show($("view-deleted"), false);
     show($("view-create"), true);
@@ -1081,7 +1129,7 @@
     const seq = ++bootSeq;
     const h = parseHash();
     if (!h) { show($("create-error"), false); return showCreate(); }
-    if (current && current.id === h.id && !$("view-manage").hidden) return;
+    if (isOpen(h.id)) return;
     const open = async (token) => {
       const api = await call("GET", "/api/apis/" + h.id, undefined, token);
       if (seq === bootSeq) openManage(h.id, token, api, false);
