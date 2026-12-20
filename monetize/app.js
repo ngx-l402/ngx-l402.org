@@ -931,9 +931,11 @@
       const init = await mcpPost(m, { jsonrpc: "2.0", id: 1, method: "initialize",
         params: { protocolVersion: MCP_VERSION, capabilities: {}, clientInfo: MCP_CLIENT } });
       if (!isOpen(id)) return;
-      m.modern = !init.resp.ok && api.headers_enforced;
+      const initErr = init.msg && init.msg.error; // can come with HTTP 200
+      const refused = !!initErr || !init.resp.ok;
+      m.modern = refused && api.headers_enforced;
       if (!m.modern) {
-        if (!init.resp.ok) return tmsg("initialize failed: HTTP " + init.resp.status, true);
+        if (refused) return tmsg("initialize failed: " + ((initErr && initErr.message) || "HTTP " + init.resp.status), true);
         m.sid = init.resp.headers.get("Mcp-Session-Id");
         await mcpPost(m, { jsonrpc: "2.0", method: "notifications/initialized" });
         if (!isOpen(id)) return;
@@ -1011,7 +1013,8 @@
     btn.disabled = true;
     try {
       const api = await call("PATCH", "/api/apis/" + id, patch, token);
-      remember(id, token, api);
+      // Not if it was deleted while this was saving.
+      if (saved().some((x) => x.id === id)) remember(id, token, api);
       if (!isOpen(id)) return void renderApps();
       current.api = api;
       render(api);
